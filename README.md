@@ -4,13 +4,15 @@ Convert AE2 processing patterns in an ME Interface to GregTech Fluid Solidifier 
 
 ## Install in OpenOS
 
-Install an Internet Card, then run this on an OpenOS computer with a writable disk and access to raw.githubusercontent.com.
+Install an Internet Card and use a writable OpenOS disk with at least 200 KiB free. Run these commands to install or update.
 
 ```sh
-wget https://raw.githubusercontent.com/gisi1037/OC-Solidifier/main/solid.lua /bin/solid.lua
+wget -f https://raw.githubusercontent.com/gisi1037/OC-Solidifier/main/install.lua /home/solid-install.lua
+/home/solid-install.lua
+solid list
 ```
 
-To update an existing installation, add `-f` after `wget`. The recipe catalog is bundled in the script.
+The installer downloads a pinned version into `/bin`, verifies the on-disk size, checksum and Lua syntax, and keeps a backup of the previous script. The bundled recipe catalog makes the script larger than the standard 64 KiB OpenComputers temporary drive. Do not stage it in `/tmp`. If you saw "unfinished long string", rerun the installer above. Use `df` to check free space.
 
 ## Convert patterns
 
