@@ -1,6 +1,6 @@
 -- OpenOS installer. Update these three constants together for each release.
-local revision = "b648a01d14bcc3a4c21320f0d0357230fc6f9d7a"
-local expectedSize, expectedAdler = 188409, 2057537695
+local revision = "066108c0b8e89d750d78edd130a81d414facf89c"
+local expectedSize, expectedAdler = 189502, 2127488512
 local url = "https://raw.githubusercontent.com/gisi1037/OC-Solidifier/" .. revision .. "/solid.lua"
 local fs = require("filesystem")
 local internet = require("internet")
