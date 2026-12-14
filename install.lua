@@ -1,10 +1,16 @@
--- OpenOS installer. Update these three constants together for each release.
+-- OpenOS installer. Keep each revision and its two checksums in sync.
+local tool = (...) or "solid"
+assert(tool == "solid" or tool == "molten", "Choose solid or molten")
 local revision = "066108c0b8e89d750d78edd130a81d414facf89c"
 local expectedSize, expectedAdler = 189502, 2127488512
-local url = "https://raw.githubusercontent.com/gisi1037/OC-Solidifier/" .. revision .. "/solid.lua"
+if tool == "molten" then
+  revision = "90ed31baf46e4f9370792a233ba7314b394c1d84"
+  expectedSize, expectedAdler = 111096, 1879037248
+end
+local url = "https://raw.githubusercontent.com/gisi1037/OC-Solidifier/" .. revision .. "/" .. tool .. ".lua"
 local fs = require("filesystem")
 local internet = require("internet")
-local target = "/bin/solid.lua"
+local target = "/bin/" .. tool .. ".lua"
 
 local function unused(path)
   local name, i = path, 0
@@ -36,7 +42,7 @@ local function verify(path)
 end
 
 if fs.exists(target) and verify(target) then
-  print("Already installed and verified. Run solid list")
+  print("Already installed and verified. Run " .. tool .. " list")
   return
 end
 
@@ -75,4 +81,4 @@ if not moved then
   if backup then assert(fs.rename(backup, target), "Restore manually from " .. backup) end
   error("Install failed: " .. tostring(err), 0)
 end
-print("Verified and installed. Run solid list")
+print("Verified and installed. Run " .. tool .. " list")
