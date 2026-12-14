@@ -27,7 +27,17 @@ solid apply slot=1
 solid apply
 ```
 
-Preview makes no changes. Apply saves a numbered backup before rewriting inputs, checks each write, and prints the undo command. Keep the backup until you have tested crafting. Use the actual filename printed by the script.
+Every apply command scans and resolves the current patterns. Preview is optional. There is no separate resolve step.
+
+To convert all resolved slots and leave the rest alone, run:
+
+```sh
+solid apply --skip-errors
+```
+
+This reports skipped slots, including ambiguous matches, unsupported outputs and quantities that cannot be produced exactly. If a write fails, the script restores and verifies that slot before continuing. It stops if recovery cannot be verified, an input changes during processing, or a backup fails. Plain `solid apply` still blocks the batch on any unresolved slot.
+
+Apply saves a numbered backup before rewriting inputs, checks each write, and prints the undo command. Keep the backup until you have tested crafting. Use the actual filename printed by the script.
 
 ```sh
 solid undo solid-abcdefgh-1.bak
@@ -42,6 +52,6 @@ solid undo solid-abcdefgh-1.bak
 
 If discovery finds zero matches, run `components` in OpenOS. An Adapter can expose the attached device under its driver's name. Check that the computer can see the device and that the Adapter face touching the ME Interface is enabled. A device that only exposes inventory methods cannot rewrite AE2 patterns.
 
-The catalog was generated from 28,360 GTNH 2.9.1 recipes. Matching uses item ID, metadata and NBT. Only processing patterns with one distinct item output and a whole number of recipe runs are eligible. Unresolved slots block the selected batch. Use `slot=N` to process one slot independently. Server recipe changes may require a new catalog.
+The catalog was generated from 28,360 GTNH 2.9.1 recipes. Matching uses item ID, metadata and NBT. Only processing patterns with one distinct item output and a whole number of recipe runs are eligible. Use `slot=N` to process one slot independently. Server recipe changes may require a new catalog.
 
 Pattern edits use multiple calls. Avoid moving patterns or issuing crafts during conversion. If power is interrupted, check the affected slots before restoring the backup.

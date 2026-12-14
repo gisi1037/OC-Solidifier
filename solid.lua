@@ -11,6 +11,7 @@ local args={...}
 local cmd=args[1] or "preview"
 local function usage()
   print("solid preview|apply [addr=prefix] [side=0..5] [slot=N] [pick=N:K ...]")
+  print("solid apply --skip-errors   Convert resolved slots and report skips")
   print("solid undo <backup> [slot=N]    solid list")
   print("Use an idle ME Interface. Supply reusable molds in the machine.")
 end
@@ -18,7 +19,8 @@ if cmd=="help" or cmd=="-h" or cmd=="--help" then usage() return end
 local opt,picks={},{}
 for i=(cmd=="undo" and 3 or 2),#args do
   local k,v=args[i]:match("^(%a+)=(.+)$")
-  if k=="pick" then
+  if args[i]=="--skip-errors" and cmd=="apply" then opt.skip=true
+  elseif k=="pick" then
     local a,b=v:match("^(%d+):(%d+)$")
     assert(a,"Expected pick=slot:option")
     picks[tonumber(a)]=tonumber(b)
@@ -210,6 +212,17 @@ local function describe(ins)
   end
   return table.concat(parts," + ")
 end
+local skipped={}
+local function skip(slot,reason)
+  skipped[#skipped+1]=slot
+  print("Skipped slot "..slot..": "..tostring(reason))
+end
+local function summary()
+  if #skipped>0 then
+    table.sort(skipped)
+    print("Skipped "..#skipped.." slot(s): "..table.concat(skipped,", "))
+  end
+end
 local function run(rows,undo)
   local pending={}
   for _,r in ipairs(rows) do
@@ -229,6 +242,7 @@ local function run(rows,undo)
       end
     end
   end
+  local changed=0
   for i,r in ipairs(pending) do
     checked(r.slot,r.outs,r.src)
     local ok,err=pcall(function()
@@ -236,7 +250,7 @@ local function run(rows,undo)
     end)
     if not ok then
       print("Failed slot "..r.slot..": "..tostring(err))
-      for j=i,1,-1 do
+      for j=i,(opt.skip and i or 1),-1 do
         local a=pending[j]
         local done,msg=pcall(function()
           local p=assert(read(a.slot))
@@ -244,13 +258,20 @@ local function run(rows,undo)
           if not eq(p.ins,a.src) then replace(a.slot,a.src) end
           checked(a.slot,a.outs,a.src)
         end)
-        if not done then print("CHECK SLOT "..a.slot.." manually: "..tostring(msg)) end
+        if not done then
+          print("CHECK SLOT "..a.slot.." manually: "..tostring(msg))
+          if opt.skip then error("Could not verify rollback. Stopped. Check the backup.") end
+        end
       end
-      error("Stopped. Check rollback messages and backup.")
+      if not opt.skip then error("Stopped. Check rollback messages and backup.") end
+      skip(r.slot,"write failed, original verified")
+    else
+      changed=changed+1
+      print((undo and "Restored " or "Verified ")..r.slot)
     end
-    print((undo and "Restored " or "Verified ")..r.slot)
   end
-  print(#pending.." slot(s) changed.")
+  print(changed.." slot(s) changed.")
+  summary()
 end
 if saved then run(saved.rows,true) return end
 local function catalog()
@@ -6961,7 +6982,8 @@ local function key(x)
 end
 local plans,targets,problems={},{},0
 local function issue(n,why)
-  problems=problems+1; print("Slot "..n..": "..tostring(why))
+  problems=problems+1
+  if opt.skip then skip(n,why) else print("Slot "..n..": "..tostring(why)) end
 end
 local function inspect(n)
   local p=read(n)
@@ -6973,9 +6995,10 @@ local function inspect(n)
     out=x; q=q+tonumber(x.q)
   end
   assert(out,"No output")
+  int(q) -- validate the sum before adding the slot to the plan
+  local k=key(out)
   local r={slot=n,old=p.ins,outs=p.outs,name=p.label,q=q,options={}}
   plans[#plans+1]=r
-  local k=key(out)
   targets[k]=targets[k] or {}
   table.insert(targets[k],r)
 end
@@ -6985,7 +7008,7 @@ for n=opt.slot or 1,opt.slot or 512 do
   if not ok then
     if not opt.slot and n>1 and tostring(err):lower():find("invalid slot",1,true) then break end
     issue(n,err)
-    if n==1 and not opt.slot then
+    if n==1 and not opt.slot and not opt.skip then
       local m=tostring(err):lower()
       if m:find("argument") or m:find("side") or m:find("part") then
         error("Check the Adapter. For a multipart interface supply side=0..5.")
@@ -6996,7 +7019,7 @@ for n=opt.slot or 1,opt.slot or 512 do
   if n%12==0 then os.sleep(0) end
 end
 print("Scanned "..count.." slots, "..#plans.." processing patterns.")
-if #plans==0 then return end
+if #plans==0 then summary();print("No edits.");return end
 local function lookup()
   local fluids,items,heads,rods={},{},{},{}
   local group,needed,lines=nil,{},0
@@ -7008,12 +7031,16 @@ local function lookup()
       r.found=true
       if r.q%quantity==0 then
         local times=r.q/quantity
-        local inputs={{name=assert(fluids[fid]),q=int(times*liters),tag="-"}}
-        local tool
-        if item.n>0 then
-          inputs[2]={name=item.name,d=item.d,tag=item.tag,q=int(times*item.n)}
-        else tool=item.name..":"..item.d end
-        table.insert(r.options,{inputs=inputs,tool=tool})
+        if times>math.floor(9007199254740991/math.max(item.n,liters)) then
+          r.overflow=true
+        else
+          local inputs={{name=assert(fluids[fid]),q=int(times*liters),tag="-"}}
+          local tool
+          if item.n>0 then
+            inputs[2]={name=item.name,d=item.d,tag=item.tag,q=int(times*item.n)}
+          else tool=item.name..":"..item.d end
+          table.insert(r.options,{inputs=inputs,tool=tool})
+        end
       end
     end
   end
@@ -7063,7 +7090,8 @@ for _,r in ipairs(plans) do
   local optn=r.options[chosen]
   if not optn then
     if #r.options==0 then
-      issue(n,r.found and "No whole recipe produces this exact quantity." or "No exact 2.9.1 output match (ID, damage, NBT).")
+      issue(n,r.overflow and "Scaled input outside exact Lua range." or
+        r.found and "No whole recipe produces this exact quantity." or "No exact 2.9.1 output match (ID, damage, NBT).")
     else
       for j,o in ipairs(r.options) do print("  pick="..n..":"..j.." "..describe(o.inputs)) end
       issue(n,"Choose an option with pick="..n..":K")
@@ -7076,8 +7104,8 @@ for _,r in ipairs(plans) do
   end
 end
 print(#rows.." conversions, "..problems.." unresolved.")
-if cmd~="apply" or #rows==0 then print("No edits.");return end
-assert(problems==0,"No edits. Resolve errors or select one good slot with slot=N.")
+if cmd~="apply" or #rows==0 then summary();print("No edits.");return end
+assert(opt.skip or problems==0,"No edits. Use solid apply --skip-errors to convert resolved slots.")
 local function backup()
   local n=1
   local function file() return shell.resolve("solid-"..address:sub(1,8).."-"..n..".bak") end
