@@ -43,20 +43,75 @@ if cmd=="undo" then
   saved=loadBackup(shell.resolve(args[2]))
   opt.addr,opt.side=saved.addr,saved.side
 elseif cmd~="apply" and cmd~="preview" and cmd~="list" then usage() return end
-local candidates={}
-for addr,kind in component.list() do
-  if (not opt.addr or addr:sub(1,#opt.addr)==opt.addr) and kind:find("interface",1,true) then
-    local methods=component.methods(addr)
-    if methods.getInterfacePattern and methods.setInterfacePatternInput and methods.clearInterfacePatternInput then
-      candidates[#candidates+1]=addr
-      print(kind.." "..addr)
+-- Adapters expose the adjacent driver's component. Its name is not fixed.
+-- In component.methods, false means synchronized, not missing.
+local function discover()
+  local found,seen={},0
+  local required={"getInterfacePattern","setInterfacePatternInput","clearInterfacePatternInput"}
+  local function probe(addr,...)
+    local ok,value,reason=pcall(component.invoke,addr,"getInterfacePattern",...)
+    if not ok then return false,tostring(value) end
+    if value==nil and reason then return false,tostring(reason) end
+    return true -- nil without an error is an empty slot
+  end
+  local function add(addr,kind,side)
+    found[#found+1]={addr=addr,side=side}
+    print(kind.." addr="..addr..(side and " side="..side or ""))
+  end
+  for addr,kind in component.list() do
+    if not opt.addr or addr:sub(1,#opt.addr)==opt.addr then
+      seen=seen+1
+      local ok,methods,why=pcall(component.methods,addr)
+      if not ok or not methods then
+        print(kind.." "..addr..": "..tostring(why or methods))
+      else
+        local missing={}
+        for _,method in ipairs(required) do
+          if methods[method]==nil then missing[#missing+1]=method end
+        end
+        if #missing==0 then
+          -- The GTNH block driver allows an omitted slot and defaults to 1.
+          -- The part driver requires a side. Never guess by sending a side
+          -- to a block, which would shift every write argument by one.
+          local block,reason=probe(addr)
+          if block then
+            if opt.side==nil then add(addr,kind)
+            elseif cmd=="list" or opt.addr then print(addr.." is a block. Omit side=.") end
+          elseif not saved or saved.side~=nil then
+            local before=#found
+            for side=opt.side or 0,opt.side or 5 do
+              local valid,err=probe(addr,side,1)
+              if valid then add(addr,kind,side)
+              elseif cmd=="list" and not err:find("no matching part",1,true) then
+                print(addr.." side="..side..": "..err)
+              end
+            end
+            if before==#found then print(addr.." no readable interface: "..reason) end
+          else print(addr.." backup target unavailable: "..reason) end
+        elseif cmd=="list" and (opt.addr or kind:find("adapter") or kind:find("interface")
+            or methods.getInterfacePattern~=nil) then
+          print(kind.." "..addr.." lacks "..table.concat(missing,", "))
+        end
+      end
     end
   end
+  if cmd=="list" or #found==0 then
+    print("Checked "..seen.." components, found "..#found.." compatible interfaces.")
+    if #found==0 then
+      print("Connect the Adapter to this OC network and an ME Interface.")
+      print("Check the Adapter face touching the interface. Run solid list.")
+    end
+  end
+  return found
 end
-if cmd=="list" then return end
-assert(#candidates>0,"No compatible ME Interface. Check the Adapter and address.")
-assert(#candidates==1,"Multiple interfaces. Choose one with addr=prefix")
-local address=candidates[1]
+local candidates=discover()
+if cmd=="list" or #candidates==0 then return end
+if #candidates>1 then
+  print("Multiple interfaces. Select addr=prefix and, if needed, side=N. No edits.")
+  return
+end
+local address=candidates[1].addr
+opt.side=candidates[1].side
 local function api(method,...)
   if opt.side then return component.invoke(address,method,opt.side,...) end
   return component.invoke(address,method,...)
