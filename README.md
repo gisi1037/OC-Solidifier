@@ -2,7 +2,26 @@
 
 Convert AE2 processing patterns in an ME Interface to GregTech Fluid Solidifier recipes on GTNH 2.9.1. The script preserves the original output and count, scales consumed items and fluids, and leaves reusable molds and circuits in the machine.
 
-## Install in OpenOS
+## EBF to Godforge Molten Module
+
+Use the separate `molten` command for existing Electric Blast Furnace processing patterns. It keeps the inputs, replaces meltable outputs with fluids, and preserves listed nonmelting items and fluid byproducts. For example, 64 hot tungsten ingots become 9,216 L of molten tungsten. Installing it leaves `solid` in place.
+
+Use an Internet Card and a writable OpenOS disk. Connect the Adapter to an idle ME Interface with your EBF patterns. Run from a writable directory.
+
+```sh
+wget -f https://raw.githubusercontent.com/gisi1037/OC-Solidifier/main/install.lua /home/solid-install.lua
+/home/solid-install.lua molten
+molten list
+molten preview
+molten apply slot=1
+molten apply --skip-errors
+```
+
+Preview is optional. Each apply rescans the interface, writes a backup and prints the exact `molten undo <backup>` command. Plain `molten apply` requires all slots to resolve. With `--skip-errors`, unresolved patterns are skipped and a failed write must be restored and verified before continuing. Use `addr=prefix` and `side=N` to select among multiple interfaces.
+
+The GTNH 2.9.1 catalog covers 2,029 distinct EBF recipes. It checks consumed items and batch size, plus any listed gases, circuits and byproducts. Supply omitted gases and reusable tools at the machine. Only listed outputs are converted. The catalog accepts 120 cooled ingot alternatives from matching vacuum freezer recipes. Patterns with no meltable output stay unchanged. Tagged stacks, custom recipes and combined processing chains may fail to match.
+
+## Fluid Solidifier installation
 
 Install an Internet Card and use a writable OpenOS disk with at least 200 KiB free. Run these commands to install or update.
 
